@@ -27,7 +27,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Simulate burst of requests
     for i in 1..=15 {
         let decision = algorithm
-            .check_and_record(&storage, "user:123", &quota)
+            .check_and_record(&storage, "user:123", &quota, 1)
             .await?;
 
         if decision.is_allowed() {
@@ -50,7 +50,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Try again after waiting
     let decision = algorithm
-        .check_and_record(&storage, "user:123", &quota)
+        .check_and_record(&storage, "user:123", &quota, 1)
         .await?;
 
     println!(

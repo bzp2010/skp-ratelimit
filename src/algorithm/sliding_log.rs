@@ -44,6 +44,7 @@ impl Algorithm for SlidingLog {
         storage: &S,
         key: &str,
         quota: &Quota,
+        cost: u64,
     ) -> Result<Decision> {
         let now = current_timestamp_ms();
         let window_ms = quota.window().as_millis() as u64;
@@ -61,11 +62,14 @@ impl Algorithm for SlidingLog {
                 timestamps = self.filter_window(&timestamps, window_start);
                 let current_count = timestamps.len() as u64;
 
-                if current_count < limit {
-                    timestamps.push(now);
+                if current_count + cost <= limit {
+                    // Add 'cost' timestamps
+                    for _ in 0..cost {
+                        timestamps.push(now);
+                    }
                     let new_entry = StorageEntry::with_timestamps(timestamps);
                     
-                    let remaining = limit - current_count - 1;
+                    let remaining = limit - current_count - cost;
                     let reset_at = timestamp_to_instant(now + window_ms);
                     let info = RateLimitInfo::new(limit, remaining, reset_at, timestamp_to_instant(window_start))
                         .with_algorithm("sliding_log");
@@ -142,11 +146,11 @@ mod tests {
         let quota = Quota::per_minute(5);
 
         for i in 1..=5 {
-            let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+            let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
             assert!(decision.is_allowed(), "Request {} should be allowed", i);
         }
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_denied());
     }
 
@@ -157,17 +161,17 @@ mod tests {
         // 2 requests per 200ms
         let quota = Quota::new(2, Duration::from_millis(200));
 
-        algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         tokio::time::sleep(Duration::from_millis(50)).await;
-        algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_denied());
 
         // Wait for first request to expire from window
         tokio::time::sleep(Duration::from_millis(200)).await;
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_allowed());
     }
 }

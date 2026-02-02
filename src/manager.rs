@@ -107,7 +107,7 @@ where
         };
 
         self.algorithm
-            .check_and_record(&*self.storage, &key, quota)
+            .check_and_record(&*self.storage, &key, quota, 1)
             .await
     }
 

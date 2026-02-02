@@ -23,7 +23,7 @@ fn bench_algorithms(c: &mut Criterion) {
             i += 1;
             let key = format!("gcra:{}", i % 100);
             rt.block_on(async {
-                black_box(algorithm.check_and_record(&storage, &key, &quota).await)
+                black_box(algorithm.check_and_record(&storage, &key, &quota, 1).await)
             })
         })
     });
@@ -37,7 +37,7 @@ fn bench_algorithms(c: &mut Criterion) {
             i += 1;
             let key = format!("token:{}", i % 100);
             rt.block_on(async {
-                black_box(algorithm.check_and_record(&storage, &key, &quota).await)
+                black_box(algorithm.check_and_record(&storage, &key, &quota, 1).await)
             })
         })
     });
@@ -51,7 +51,7 @@ fn bench_algorithms(c: &mut Criterion) {
             i += 1;
             let key = format!("fixed:{}", i % 100);
             rt.block_on(async {
-                black_box(algorithm.check_and_record(&storage, &key, &quota).await)
+                black_box(algorithm.check_and_record(&storage, &key, &quota, 1).await)
             })
         })
     });
@@ -65,7 +65,7 @@ fn bench_algorithms(c: &mut Criterion) {
             i += 1;
             let key = format!("sliding:{}", i % 100);
             rt.block_on(async {
-                black_box(algorithm.check_and_record(&storage, &key, &quota).await)
+                black_box(algorithm.check_and_record(&storage, &key, &quota, 1).await)
             })
         })
     });
@@ -79,7 +79,7 @@ fn bench_algorithms(c: &mut Criterion) {
             i += 1;
             let key = format!("leaky:{}", i % 100);
             rt.block_on(async {
-                black_box(algorithm.check_and_record(&storage, &key, &quota).await)
+                black_box(algorithm.check_and_record(&storage, &key, &quota, 1).await)
             })
         })
     });
@@ -93,7 +93,7 @@ fn bench_algorithms(c: &mut Criterion) {
             i += 1;
             let key = format!("log:{}", i % 100);
             rt.block_on(async {
-                black_box(algorithm.check_and_record(&storage, &key, &quota).await)
+                black_box(algorithm.check_and_record(&storage, &key, &quota, 1).await)
             })
         })
     });
@@ -116,7 +116,7 @@ fn bench_algorithm_comparison(c: &mut Criterion) {
                 i += 1;
                 let key = format!("k:{}", i % num_keys);
                 rt.block_on(async {
-                    black_box(algorithm.check_and_record(&storage, &key, &quota).await)
+                    black_box(algorithm.check_and_record(&storage, &key, &quota, 1).await)
                 })
             })
         });
@@ -129,7 +129,7 @@ fn bench_algorithm_comparison(c: &mut Criterion) {
                 i += 1;
                 let key = format!("k:{}", i % num_keys);
                 rt.block_on(async {
-                    black_box(algorithm.check_and_record(&storage, &key, &quota).await)
+                    black_box(algorithm.check_and_record(&storage, &key, &quota, 1).await)
                 })
             })
         });

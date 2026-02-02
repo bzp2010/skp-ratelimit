@@ -76,7 +76,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("Requests from {} to {} (key: {}):", ip, path, key);
 
         for i in 1..=count {
-            let decision = algorithm.check_and_record(&storage, &key, &quota).await?;
+            let decision = algorithm.check_and_record(&storage, &key, &quota, 1).await?;
 
             if decision.is_allowed() {
                 print!("  Request {}: ✅ ", i);

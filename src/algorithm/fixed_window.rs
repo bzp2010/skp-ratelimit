@@ -37,13 +37,14 @@ impl Algorithm for FixedWindow {
         storage: &S,
         key: &str,
         quota: &Quota,
+        cost: u64,
     ) -> Result<Decision> {
         let now = current_timestamp_ms();
         let window_ms = quota.window().as_millis() as u64;
         let window_start = self.window_start(now, window_ms);
         let ttl = Duration::from_millis(window_ms * 2);
 
-        let count = storage.increment(key, 1, window_start, ttl).await?;
+        let count = storage.increment(key, cost, window_start, ttl).await?;
 
         let limit = quota.max_requests();
         let remaining = limit.saturating_sub(count);
@@ -105,11 +106,11 @@ mod tests {
         let quota = Quota::per_minute(5);
 
         for i in 1..=5 {
-            let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+            let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
             assert!(decision.is_allowed(), "Request {} should be allowed", i);
         }
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_denied());
     }
 }

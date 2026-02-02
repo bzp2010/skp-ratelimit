@@ -41,7 +41,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         for _ in 0..count {
             let key = format!("route:{}", route);
-            let decision = algorithm.check_and_record(&storage, &key, quota).await?;
+            let decision = algorithm.check_and_record(&storage, &key, quota, 1).await?;
 
             if decision.is_allowed() {
                 allowed += 1;

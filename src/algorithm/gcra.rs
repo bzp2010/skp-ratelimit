@@ -66,6 +66,7 @@ impl GCRA {
         current_tat: Option<u64>,
         now: u64,
         quota: &Quota,
+        cost: u64,
     ) -> (bool, u64) {
         let period_ms = quota.period().as_millis() as u64;
         let max_tat_offset_ms = quota.max_tat_offset().as_millis() as u64;
@@ -73,13 +74,14 @@ impl GCRA {
         // Get effective TAT (starts from now if first request)
         let effective_tat = current_tat.unwrap_or(now);
 
-        // New TAT would be max(now, current_tat) + period
-        let new_tat = effective_tat.max(now) + period_ms;
+        // New TAT would be max(now, current_tat) + period * cost
+        let new_tat = effective_tat.max(now) + (period_ms * cost);
 
         // Calculate how far ahead we'd be
         let tat_offset = new_tat.saturating_sub(now);
 
         // Check if within burst tolerance
+        // We can use up to max_tat_offset worth of future time
         if tat_offset <= max_tat_offset_ms + period_ms {
             // Allowed: update TAT
             (true, new_tat)
@@ -100,8 +102,9 @@ impl GCRA {
         let remaining = if tat_offset == 0 {
             limit
         } else {
-            let used = (tat_offset / period_ms) + 1;
-            limit.saturating_sub(used)
+            // Calculate how many periods have been used
+            let used_periods = (tat_offset + period_ms - 1) / period_ms; // Round up
+            limit.saturating_sub(used_periods)
         };
 
         // Reset time: when TAT catches up to current time
@@ -137,6 +140,7 @@ impl Algorithm for GCRA {
         storage: &S,
         key: &str,
         quota: &Quota,
+        cost: u64,
     ) -> Result<Decision> {
         let now = current_timestamp_ms();
         let period_ms = quota.period().as_millis() as u64;
@@ -149,7 +153,7 @@ impl Algorithm for GCRA {
         let decision = storage
             .execute_atomic(key, ttl, |entry| {
                 let current_tat = entry.and_then(|e| e.tat);
-                let (allowed, new_tat) = self.calculate_decision(current_tat, now, quota);
+                let (allowed, new_tat) = self.calculate_decision(current_tat, now, quota, cost);
                 
                 let new_entry = StorageEntry::with_tat(new_tat);
                 let info = self.build_info(new_tat, now, quota, allowed);
@@ -178,7 +182,7 @@ impl Algorithm for GCRA {
         let entry = storage.get(key).await?;
         let current_tat = entry.and_then(|e| e.tat);
         
-        let (allowed, effective_tat) = self.calculate_decision(current_tat, now, quota);
+        let (allowed, effective_tat) = self.calculate_decision(current_tat, now, quota, 1);
         let info = self.build_info(effective_tat, now, quota, allowed);
 
         Ok(if allowed {
@@ -202,7 +206,7 @@ mod tests {
 
         // First request should be allowed
         let decision = algorithm
-            .check_and_record(&storage, "user:1", &quota)
+            .check_and_record(&storage, "user:1", &quota, 1)
             .await
             .unwrap();
         assert!(decision.is_allowed());
@@ -218,7 +222,7 @@ mod tests {
         // Should allow burst of 5 requests
         for i in 1..=5 {
             let decision = algorithm
-                .check_and_record(&storage, "user:1", &quota)
+                .check_and_record(&storage, "user:1", &quota, 1)
                 .await
                 .unwrap();
             assert!(decision.is_allowed(), "Request {} should be allowed", i);
@@ -226,7 +230,7 @@ mod tests {
 
         // 6th request should be denied
         let decision = algorithm
-            .check_and_record(&storage, "user:1", &quota)
+            .check_and_record(&storage, "user:1", &quota, 1)
             .await
             .unwrap();
         assert!(decision.is_denied(), "Request 6 should be denied");
@@ -241,12 +245,12 @@ mod tests {
         let quota = Quota::per_second(10).with_burst(2);
 
         // Use up burst
-        algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
-        algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
+        algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
 
         // Should be denied
         let decision = algorithm
-            .check_and_record(&storage, "user:1", &quota)
+            .check_and_record(&storage, "user:1", &quota, 1)
             .await
             .unwrap();
         assert!(decision.is_denied());
@@ -256,7 +260,7 @@ mod tests {
 
         // Should be allowed again
         let decision = algorithm
-            .check_and_record(&storage, "user:1", &quota)
+            .check_and_record(&storage, "user:1", &quota, 1)
             .await
             .unwrap();
         assert!(decision.is_allowed());
@@ -277,7 +281,7 @@ mod tests {
         assert!(decision.is_allowed());
 
         // Now record one
-        algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
 
         // Check should show one less remaining
         let decision = algorithm.check(&storage, "user:1", &quota).await.unwrap();
@@ -291,12 +295,12 @@ mod tests {
         let quota = Quota::per_second(1).with_burst(1);
 
         // User 1 uses their quota
-        algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_denied());
 
         // User 2 should still have quota
-        let decision = algorithm.check_and_record(&storage, "user:2", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:2", &quota, 1).await.unwrap();
         assert!(decision.is_allowed());
     }
 
@@ -307,15 +311,15 @@ mod tests {
         let quota = Quota::per_second(1).with_burst(1);
 
         // Use quota
-        algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_denied());
 
         // Reset
         algorithm.reset(&storage, "user:1").await.unwrap();
 
         // Should be allowed again
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_allowed());
     }
 

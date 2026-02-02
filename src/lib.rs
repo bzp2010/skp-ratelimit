@@ -22,7 +22,7 @@
 //!     let quota = Quota::per_second(10).with_burst(15);
 //!
 //!     // Check and record a request
-//!     let decision = algorithm.check_and_record(&storage, "user:123", &quota).await.unwrap();
+//!     let decision = algorithm.check_and_record(&storage, "user:123", &quota, 1).await.unwrap();
 //!
 //!     if decision.is_allowed() {
 //!         println!("Request allowed! {} remaining", decision.info().remaining);
@@ -145,7 +145,7 @@ mod tests {
         // Should allow burst
         for i in 1..=5 {
             let decision = algorithm
-                .check_and_record(&storage, "user:1", &quota)
+                .check_and_record(&storage, "user:1", &quota, 1)
                 .await
                 .unwrap();
             assert!(decision.is_allowed(), "Request {} should be allowed", i);
@@ -153,7 +153,7 @@ mod tests {
 
         // Should deny after burst
         let decision = algorithm
-            .check_and_record(&storage, "user:1", &quota)
+            .check_and_record(&storage, "user:1", &quota, 1)
             .await
             .unwrap();
         assert!(decision.is_denied());
@@ -168,7 +168,7 @@ mod tests {
         let quota = Quota::per_minute(60).with_burst(10);
 
         let decision = algorithm
-            .check_and_record(&storage, "user:1", &quota)
+            .check_and_record(&storage, "user:1", &quota, 1)
             .await
             .unwrap();
 
@@ -185,7 +185,7 @@ mod tests {
         let quota = Quota::per_minute(100);
 
         let decision = algorithm
-            .check_and_record(&storage, "user:1", &quota)
+            .check_and_record(&storage, "user:1", &quota, 1)
             .await
             .unwrap();
 

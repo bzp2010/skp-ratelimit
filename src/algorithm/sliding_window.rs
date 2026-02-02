@@ -42,6 +42,7 @@ impl Algorithm for SlidingWindow {
         storage: &S,
         key: &str,
         quota: &Quota,
+        cost: u64,
     ) -> Result<Decision> {
         let now = current_timestamp_ms();
         let window_ms = quota.window().as_millis() as u64;
@@ -65,12 +66,12 @@ impl Algorithm for SlidingWindow {
                 let window_progress = (now - window_start) as f64 / window_ms as f64;
                 let weighted = self.weighted_count(current_count, prev_count, window_progress);
 
-                if weighted < limit as f64 {
-                    let new_entry = StorageEntry::new(current_count + 1, entry_window)
+                if weighted + cost as f64 <= limit as f64 {
+                    let new_entry = StorageEntry::new(current_count + cost, entry_window)
                         .set_prev_count(prev_count)
                         .set_last_update(now);
                     
-                    let remaining = (limit as f64 - weighted - 1.0).max(0.0) as u64;
+                    let remaining = (limit as f64 - weighted - cost as f64).max(0.0) as u64;
                     let reset_at = timestamp_to_instant(window_start + window_ms);
                     let info = RateLimitInfo::new(limit, remaining, reset_at, timestamp_to_instant(window_start))
                         .with_algorithm("sliding_window");
@@ -145,11 +146,11 @@ mod tests {
         let quota = Quota::per_minute(5);
 
         for i in 1..=5 {
-            let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+            let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
             assert!(decision.is_allowed(), "Request {} should be allowed", i);
         }
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_denied());
     }
 }

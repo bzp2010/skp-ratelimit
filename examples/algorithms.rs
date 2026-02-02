@@ -51,7 +51,7 @@ async fn test_algorithm<A: Algorithm>(
 
     let mut results = Vec::new();
     for _ in 0..8 {
-        let decision = algorithm.check_and_record(&storage, &key, quota).await?;
+        let decision = algorithm.check_and_record(&storage, &key, quota, 1).await?;
         results.push(if decision.is_allowed() { "✅" } else { "❌" });
     }
 

@@ -71,6 +71,7 @@ impl Algorithm for TokenBucket {
         storage: &S,
         key: &str,
         quota: &Quota,
+        cost: u64,
     ) -> Result<Decision> {
         let now = current_timestamp_ms();
         let max_tokens = quota.effective_burst() as f64;
@@ -92,8 +93,8 @@ impl Algorithm for TokenBucket {
                     tokens = (tokens + refill).min(max_tokens);
                 }
 
-                if tokens >= 1.0 {
-                    tokens -= 1.0;
+                if tokens >= cost as f64 {
+                    tokens -= cost as f64;
                     let new_entry = StorageEntry::with_tokens(tokens, now);
                     let info = self.build_info(tokens, quota, now);
                     (new_entry, Decision::allowed(info))
@@ -153,11 +154,11 @@ mod tests {
         let quota = Quota::per_minute(5).with_burst(5);
 
         for i in 1..=5 {
-            let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+            let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
             assert!(decision.is_allowed(), "Request {} should be allowed", i);
         }
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_denied());
     }
 
@@ -168,11 +169,11 @@ mod tests {
         let quota = Quota::per_second(1).with_burst(10);
 
         for i in 1..=10 {
-            let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+            let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
             assert!(decision.is_allowed(), "Burst request {} should be allowed", i);
         }
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_denied());
     }
 
@@ -182,14 +183,14 @@ mod tests {
         let storage = MemoryStorage::new();
         let quota = Quota::per_second(10).with_burst(1);
 
-        algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_denied());
 
         tokio::time::sleep(Duration::from_millis(150)).await;
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_allowed());
     }
 }

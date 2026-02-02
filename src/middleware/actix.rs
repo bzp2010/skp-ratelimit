@@ -141,7 +141,7 @@ where
         Box::pin(async move {
             // Check rate limit
             let decision = algorithm
-                .check_and_record(&*storage, &key, &quota)
+                .check_and_record(&*storage, &key, &quota, 1)
                 .await
                 .unwrap_or_else(|_| {
                     // Fail open on errors

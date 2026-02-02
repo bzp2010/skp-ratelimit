@@ -41,6 +41,7 @@ impl Algorithm for LeakyBucket {
         storage: &S,
         key: &str,
         quota: &Quota,
+        cost: u64,
     ) -> Result<Decision> {
         let now = current_timestamp_ms();
         let max_level = quota.effective_burst() as f64;
@@ -64,8 +65,8 @@ impl Algorithm for LeakyBucket {
                 }
 
                 // Try to add a "drop" to the bucket
-                if level + 1.0 <= max_level {
-                    level += 1.0;
+                if level + cost as f64 <= max_level {
+                    level += cost as f64;
                     let new_entry = StorageEntry::with_tokens(level, now);
                     
                     let remaining = (max_level - level).floor() as u64;
@@ -81,7 +82,7 @@ impl Algorithm for LeakyBucket {
                     let new_entry = StorageEntry::with_tokens(level, now);
                     
                     // Calculate when there's room for another request
-                    let wait_ms = ((level + 1.0 - max_level) / leak_rate * 1000.0) as u64;
+                    let wait_ms = ((level + cost as f64 - max_level) / leak_rate * 1000.0) as u64;
                     let reset_at = timestamp_to_instant(now + wait_ms);
                     
                     let info = RateLimitInfo::new(max_level as u64, 0, reset_at, timestamp_to_instant(now))
@@ -147,11 +148,11 @@ mod tests {
         let quota = Quota::per_second(10).with_burst(5);
 
         for i in 1..=5 {
-            let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+            let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
             assert!(decision.is_allowed(), "Request {} should be allowed", i);
         }
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_denied());
     }
 
@@ -162,16 +163,16 @@ mod tests {
         let quota = Quota::per_second(10).with_burst(2);
 
         // Fill the bucket
-        algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
-        algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
+        algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_denied());
 
         // Wait for some to drain
         tokio::time::sleep(Duration::from_millis(150)).await;
 
-        let decision = algorithm.check_and_record(&storage, "user:1", &quota).await.unwrap();
+        let decision = algorithm.check_and_record(&storage, "user:1", &quota, 1).await.unwrap();
         assert!(decision.is_allowed());
     }
 }

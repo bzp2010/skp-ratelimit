@@ -73,6 +73,7 @@ pub trait Algorithm: Send + Sync + 'static {
         storage: &S,
         key: &str,
         quota: &Quota,
+        cost: u64
     ) -> impl Future<Output = Result<Decision>> + Send;
 
     /// Check without recording (peek at current state).
